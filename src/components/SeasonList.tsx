@@ -1,6 +1,10 @@
 import {tvScrollAnimationEnabled} from '../lib/tv/performance';
 import {openExternalApp, usesExternalApp} from '../lib/externalApps';
-import {applyProviderEpisodeMetadata} from '../lib/providerEpisodeMetadata';
+import {
+  applyEpisodeMetadataFallback,
+  applyProviderEpisodeMetadata,
+} from '../lib/providerEpisodeMetadata';
+import type {MetadataVideo} from '../lib/localContent/metadata';
 import useMetadataOverrideStore, {metadataOverrideKey} from '../lib/zustand/metadataOverrideStore';
 import React, {
   useState,
@@ -115,6 +119,7 @@ interface SeasonListProps {
   imdbId?: string;
   tmdbId?: number | string;
   synopsis?: string;
+  episodeFallbackVideos?: MetadataVideo[];
   refreshVersion?: number;
   quickDownload?: boolean;
   onActiveSeasonChange?: (
@@ -499,6 +504,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
   imdbId,
   tmdbId,
   synopsis,
+  episodeFallbackVideos,
   refreshVersion,
   quickDownload,
   onActiveSeasonChange,
@@ -677,9 +683,33 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
   const validEpisodes = useMemo(
     () =>
       Array.isArray(episodeList)
-        ? episodeList.filter(episode => episode && episode.title && episode.link).map(episode => applyProviderEpisodeMetadata(episode, activeSeason.title, manualMetadata))
+        ? episodeList
+            .filter(episode => episode && episode.title && episode.link)
+            .map(episode =>
+              manualMetadata?.useEpisodeMetadata
+                ? applyProviderEpisodeMetadata(
+                    episode,
+                    activeSeason.title,
+                    manualMetadata,
+                  )
+                : type === 'series'
+                  ? applyEpisodeMetadataFallback(
+                      episode,
+                      activeSeason.title,
+                      episodeFallbackVideos,
+                      activeSeason.seasonNumber,
+                    )
+                  : episode,
+            )
         : [],
-    [episodeList, activeSeason.title, manualMetadata],
+    [
+      episodeList,
+      activeSeason.title,
+      activeSeason.seasonNumber,
+      manualMetadata,
+      type,
+      episodeFallbackVideos,
+    ],
   );
   const isMovie = type === 'movie';
   const canFlattenMovieStreams = useMemo(
@@ -722,11 +752,20 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
                     ? rawTitle
                     : `${groupTitle} • ${rawTitle}`
                 : rawTitle;
-            const withMeta = applyProviderEpisodeMetadata(
-              {...episode, title: enrichedTitle},
-              groupTitle || activeSeason.title,
-              manualMetadata,
-            );
+            const withMeta = manualMetadata?.useEpisodeMetadata
+              ? applyProviderEpisodeMetadata(
+                  {...episode, title: enrichedTitle},
+                  groupTitle || activeSeason.title,
+                  manualMetadata,
+                )
+              : type === 'series'
+                ? applyEpisodeMetadataFallback(
+                    {...episode, title: enrichedTitle},
+                    groupTitle || activeSeason.title,
+                    episodeFallbackVideos,
+                    linkItem.seasonNumber ?? activeSeason.seasonNumber,
+                  )
+                : {...episode, title: enrichedTitle};
             return {...withMeta, parentSeasonTitle: groupTitle, originalTitle: rawTitle};
           });
       });
@@ -735,11 +774,20 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
       ? activeSeason.directLinks
           .filter(link => link && link.title && link.link)
           .map(episode =>
-            applyProviderEpisodeMetadata(
-              episode,
-              activeSeason.title,
-              manualMetadata,
-            ),
+            manualMetadata?.useEpisodeMetadata
+              ? applyProviderEpisodeMetadata(
+                  episode,
+                  activeSeason.title,
+                  manualMetadata,
+                )
+              : type === 'series'
+                ? applyEpisodeMetadataFallback(
+                    episode,
+                    activeSeason.title,
+                    episodeFallbackVideos,
+                    activeSeason.seasonNumber,
+                  )
+                : episode,
           )
       : [];
   }, [
@@ -748,7 +796,10 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
     metaTitle,
     activeSeason.directLinks,
     activeSeason.title,
+    activeSeason.seasonNumber,
     manualMetadata,
+    type,
+    episodeFallbackVideos,
   ]);
   const useMovieStreamsButton = isMovie && validDirectLinks.length > 1;
   const chronologicalEpisodes = useMemo(

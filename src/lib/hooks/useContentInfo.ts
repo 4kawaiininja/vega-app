@@ -1,8 +1,9 @@
-import {useEffect} from 'react';
+import {useEffect, useMemo} from 'react';
 import type {ExternalListRouteContext} from '../library/externalListTypes';
 import useMetadataOverrideStore, {metadataOverrideKey, applyMetadataOverride} from '../zustand/metadataOverrideStore';
 import useLocalContentStore from '../zustand/localContentStore';
 import {localContentId, localContentInfo} from '../localContent/library';
+import {parseCinemetaVideos} from '../localContent/metadata';
 import {scanEpisodes} from '../localContent/model';
 import {listLocalFolder} from '../localContent/files';
 import {useQuery} from '@tanstack/react-query';
@@ -186,14 +187,30 @@ export const useContentDetails = (
   const imdbId = info?.imdbId || '';
   const contentType = info?.type || '';
   const shouldPopulateMeta = !manualMetadata && info?.populateMeta === true;
+  const shouldFetchEpisodeFallback =
+    !manualMetadata &&
+    contentType === 'series' &&
+    /^tt\d+$/i.test(imdbId.trim());
 
-  // Only enrich providers that explicitly opt in to Cinemeta metadata.
+  // Enrich show-level metadata only when providers opt in, and also load
+  // Cinemeta episode videos as a non-destructive fallback for series with an IMDb ID.
   const {
     data: enhancedMeta,
     isLoading: enhancedMetaLoading,
     isFetching: enhancedMetaFetching,
     refetch: refetchMeta,
-  } = useEnhancedMetadata(imdbId, contentType, shouldPopulateMeta);
+  } = useEnhancedMetadata(
+    imdbId,
+    contentType,
+    shouldPopulateMeta || shouldFetchEpisodeFallback,
+  );
+  const episodeFallbackVideos = useMemo(
+    () =>
+      shouldFetchEpisodeFallback
+        ? parseCinemetaVideos(enhancedMeta?.videos)
+        : [],
+    [shouldFetchEpisodeFallback, enhancedMeta?.videos],
+  );
   const fallback = shouldPopulateMeta ? enhancedMeta : null;
   const meta = manualMetadata
     ? {...manualMetadata, name: manualMetadata.title, imdbRating: manualMetadata.rating}
@@ -213,6 +230,7 @@ export const useContentDetails = (
       info: localTitle ? localContentInfo(localTitle) : undefined,
       meta: localTitle?.metadata ? {...localTitle.metadata, name: localTitle.metadata.title,
         imdbRating: localTitle.metadata.rating} : null,
+      episodeFallbackVideos: [],
       localTitle,
       isLoading: false, isMetaLoading: false, isRefetching: false, isSynopsisLoading: false,
       error: localTitle ? null : new Error('This local title is no longer imported'),
@@ -229,6 +247,7 @@ export const useContentDetails = (
     localTitle: undefined,
     info,
     meta,
+    episodeFallbackVideos,
     isLoading: infoLoading,
     isMetaLoading: metaLoading,
     isRefetching: infoFetching || metaFetching,
@@ -244,7 +263,7 @@ export const useContentDetails = (
     refetch: async () => {
       await refetchInfo();
       if (lookup) await importedMeta.refetch();
-      if (shouldPopulateMeta && imdbId && contentType) {
+      if ((shouldPopulateMeta || shouldFetchEpisodeFallback) && imdbId && contentType) {
         await refetchMeta();
       }
     },

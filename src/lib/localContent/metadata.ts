@@ -1,6 +1,30 @@
 import axios from 'axios';
 import type {LocalMetadata} from './model';
 
+export type MetadataVideo = NonNullable<LocalMetadata['videos']>[number];
+
+export function parseCinemetaVideos(videos: unknown): MetadataVideo[] {
+  if (!Array.isArray(videos)) return [];
+  return videos
+    .filter(
+      (v: any) =>
+        v && Number.isInteger(v.season) && Number.isInteger(v.episode),
+    )
+    .map((v: any) => ({
+      season: v.season,
+      episode: v.episode,
+      title:
+        typeof v.title === 'string'
+          ? v.title
+          : typeof v.name === 'string'
+            ? v.name
+            : undefined,
+      overview: typeof v.overview === 'string' ? v.overview : undefined,
+      thumbnail:
+        typeof v.thumbnail === 'string' ? v.thumbnail : undefined,
+    }));
+}
+
 export async function fetchLocalMetadata(
   imdbId: string,
   type: 'movie' | 'series',
@@ -36,25 +60,6 @@ export async function fetchLocalMetadata(
       typeof meta.background === 'string' ? meta.background : undefined,
     description:
       typeof meta.description === 'string' ? meta.description : undefined,
-    videos: Array.isArray(meta.videos)
-      ? meta.videos
-          .filter(
-            (v: any) =>
-              Number.isInteger(v.season) && Number.isInteger(v.episode),
-          )
-          .map((v: any) => ({
-            season: v.season,
-            episode: v.episode,
-            title:
-              typeof v.title === 'string'
-                ? v.title
-                : typeof v.name === 'string'
-                  ? v.name
-                  : undefined,
-            overview: typeof v.overview === 'string' ? v.overview : undefined,
-            thumbnail:
-              typeof v.thumbnail === 'string' ? v.thumbnail : undefined,
-          }))
-      : [],
+    videos: parseCinemetaVideos(meta.videos),
   };
 }

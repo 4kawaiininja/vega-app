@@ -120,6 +120,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
   const {
     info,
     meta,
+    episodeFallbackVideos,
     isLoading,
     isMetaLoading,
     isSynopsisLoading,
@@ -634,6 +635,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
               imdbId={info?.imdbId}
               tmdbId={info?.tmdbId}
               synopsis={synopsis}
+              episodeFallbackVideos={episodeFallbackVideos}
               routeParams={route.params}
               quickDownload={info?.quickDownload}
               onActiveSeasonChange={handleActiveSeasonChange}
@@ -651,6 +653,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
       detailColors.background,
       displayLogo,
       displayTitle,
+      episodeFallbackVideos,
       filteredLinkList,
       floatingTabBarInset,
       handleActiveSeasonChange,
